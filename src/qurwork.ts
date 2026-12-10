@@ -162,7 +162,15 @@ export function qurworkDisplayName(credential: Pick<QurworkCredential, 'nickname
   return `QuWork-${createHash('sha256').update(credential.llm_token).digest('hex').slice(0, 8)}`
 }
 
-/** 模型请求头（标准 Bearer，无厂商签名/自定义头）。 */
+/**
+ * 模型请求头（标准 Bearer，无厂商签名/自定义头）。
+ *
+ * ⚠️⚠️ `contentType` 只能是 `application/json`：QuWork 网关基于 new-api，
+ * **只对 `application/json` 解析 body**。传 `text/event-stream`（那是**响应**
+ * 类型）会让网关把 body 当成不存在 ⇒ `model` 恒为空 ⇒ 上游回
+ * `400 Model name not specified, model name cannot be empty`（2026-12-10 真实故障，
+ * 报文只提 model，真凶是 Content-Type）。
+ */
 export function qurworkHeaders(llmToken: string, contentType = 'application/json'): Record<string, string> {
   return {
     Authorization: `Bearer ${llmToken}`,
