@@ -447,7 +447,23 @@ export class QurworkAdapter extends LlmAdapter {
     })
     const response = await fetch(qurworkChatUrl(this.product), {
       method: 'POST',
-      headers: qurworkHeaders(slot.credential.llm_token, 'text/event-stream'),
+      /**
+       * ⚠️⚠️ **请求体的 `Content-Type` 必须是 `application/json`**，不能写
+       * `text/event-stream`（那是**响应**类型）。QuWork 网关基于 new-api：
+       * 它只对 `application/json` 解析 body，其余类型一律当「没有 body」处理，
+       * 于是 `model` 恒为空并回
+       * `400 Model name not specified, model name cannot be empty`。
+       *
+       * 实测对照（2026-12-10，真实 llm_token）：
+       * | Content-Type | body.model | 结果 |
+       * |---|---|---|
+       * | `application/json` | `deepseek-flash` | 200 + SSE |
+       * | `text/event-stream` | `deepseek-flash` | 400 同一条「model 为空」 |
+       * | `application/json` | `""` | 400 同一条「model 为空」 |
+       *
+       * 报文说的是 model 为空，真凶却是 Content-Type —— 别被文案带偏。
+       */
+      headers: qurworkHeaders(slot.credential.llm_token),
       body: JSON.stringify(payload),
       ...options.signal === undefined ? {} : { signal: options.signal },
     })

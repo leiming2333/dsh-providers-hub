@@ -277,3 +277,38 @@ describe('QurworkAdapter 轮换：类别 → 动作（逐格）', () => {
     expect(limited).toEqual([])
   })
 })
+
+describe('QurworkAdapter chat 请求形状', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('Content-Type 必须是 application/json（text/event-stream 会让网关读不到 model）', async () => {
+    // ⚠️ 真实故障（2026-12-10）：QuWork 网关基于 new-api，**只对 application/json
+    // 解析 body**。把请求头写成响应类型 `text/event-stream` 时，网关把 body 当成
+    // 不存在 ⇒ `model` 为空 ⇒ 400 "Model name not specified, model name cannot
+    // be empty"。报文在说 model，真凶是 Content-Type。
+    let captured: RequestInit | undefined
+    vi.stubGlobal('fetch', async (_input: string | URL | Request, init?: RequestInit) => {
+      captured = init
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      )
+    })
+    const adapter = new QurworkAdapter({
+      slots: async () => [{ id: 'qurwork-1', credential: { llm_token: 'sk-test' } }],
+      product: QURWORK,
+    })
+    for await (const _chunk of adapter.stream({
+      provider: 'qurwork',
+      model: 'deepseek-flash',
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+    } as never)) { /* 消费 */ }
+
+    const headers = (captured?.headers ?? {}) as Record<string, string>
+    expect(headers['Content-Type']).toBe('application/json')
+    expect(headers['Content-Type']).not.toContain('text/event-stream')
+    expect(JSON.parse(String(captured?.body)).model).toBe('deepseek-flash')
+  })
+})
